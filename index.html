@@ -546,6 +546,9 @@ details.setup{border-width:2px;border-radius:14px}
 .method ol{margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:.93rem}
 body.noai .tabs{display:none}
 /* versión gratuita y pago */
+.say-target{font-family:var(--display);font-weight:800;font-size:1.35rem;line-height:1.2}
+.cel-chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}
+.celebra .sheet-in{gap:8px}
 .mod-row{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 0}
 .mod-tx{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
 .mod-tx small{color:var(--muted);font-weight:700;font-size:.8rem}
@@ -948,8 +951,13 @@ async function playLesson(les, b){
   const label="▶ Escuchar la lección";
   if(playing){ playing=0; try{ speechSynthesis.cancel(); }catch(e){} b.textContent=label; return; }
   const my=++playSeq; playing=my; b.textContent="■ Detener"; const tv=T().voice, es=LANGS.es.voice;
-  const seq=[[les.title, es]];
-  for(const x of les.explain||[]) for(const e of (x.examples||[])) seq.push([e.t,tv],[e.s,es]);
+  const seq=[[les.title, es]]; if(les.goal) seq.push([les.goal, es]);
+  for(const x of les.explain||[]){
+    if(x.h) seq.push([x.h, es]); if(x.text) seq.push([x.text, es]); if(x.pattern) seq.push(["Fórmula: "+String(x.pattern).replace(/\+/g," más ").replace(/\s*·\s*/g,". ").replace(/\s*\/\s*/g," o ").replace(/[()]/g," ").replace(/\s+/g," "), es]);
+    for(const e of (x.examples||[])) seq.push([e.t,tv],[e.s,es]);
+  }
+  if(les.watch){ seq.push(["Ojo con esto. No se dice:", es],[les.watch.wrong, tv],["Se dice:", es],[les.watch.right, tv]); if(les.watch.why) seq.push([les.watch.why, es]); }
+  if((les.vocab||[]).length) seq.push(["Palabras de esta lección.", es]);
   for(const v of les.vocab||[]){ seq.push([String(v.w).replace(/\s*\/\s*/g,", "),tv],[String(v.m),es]); if(v.ex) seq.push([v.ex,tv]); }
   try{ speechSynthesis.cancel(); }catch(e){}
   for(const [t,l] of seq){ if(playing!==my) return; await sayP(t, l, l===tv?0.85:1); await wait(450); }
@@ -1307,6 +1315,7 @@ function scrHome(box, H, go){
       if(pu>=today() && left<=5 && pu<"9999") { c.append(h("span","hint free-left","Tu Kamo Plus vence el "+niceDate(pu)+".")); c.append(btn("btn","Renovar Kamo Plus",go(paywall))); }
       else if(!paidNow() && trialOn()) c.append(h("span","hint free-left","Prueba gratis: "+(trialLeft()===1?"te queda 1 día":"te quedan "+trialLeft()+" días")+" de Kamo Plus"));
       else if(!paidNow() && !freeNow()) { c.append(h("span","hint free-left","Terminó tu prueba gratis. Suscríbete para seguir.")); } }
+    if(!ready && needsComeback()) c.append(h("p","hint free-left","Estuviste "+AWAY_AT_START+" días sin practicar: Kamo te preparó un repaso de 5 minutos antes de la lección."));
     c.append(btn("primary big-btn", ready?"Presentar la prueba":"Empezar la lección", go(()=> ready ? startTest(topTopics()) : goLesson())));
   }else{
     c.append(h("span","eyebrow",T().es), h("h2",null,"Primero descubrimos tu nivel"), h("p",null,"Kamo te hace unas preguntas cortas y arma tu plan desde tu nivel real."), btn("primary big-btn","Hacer mi test inicial",go(()=>{})));
@@ -1549,7 +1558,7 @@ function optionQ(q, done){
     const b=btn("opt",o,()=>{
       for(const x of opts.children){ x.disabled=true; if(x.textContent===right) x.classList.add("ok"); }
       const ok = o===right; if(!ok) b.classList.add("bad");
-      box.append(h("p", ok?"fb good":"fb miss", pick(ok?YES:NO)+" "+endP(q.why)));
+      box.append(h("p", ok?"fb good":"fb miss", ok ? pick(YES)+" "+endP(q.why) : pick(NO)+" Elegiste «"+o+"», pero la respuesta es «"+right+"». "+endP(q.why)));
       cheerUp(ok); done(ok); scrollDown();
     });
     opts.append(b);
@@ -1582,7 +1591,7 @@ function writeQ(q, code, done){
   function finish(ok, r, skipped){
     ta.disabled=true; row.remove(); msg.remove();
     const better=String((r && r.better) || q.answer), why=String((r && r.why) || q.why || "");
-    box.append(h("p", ok?"fb good":"fb miss", skipped ? "Sin problema. Una forma correcta: "+endP(q.answer) : ok ? pick(YES)+" "+endP(why) : pick(NO)+" Mejor así: "+endP(better)+" "+endP(why)));
+    box.append(h("p", ok?"fb good":"fb miss", skipped ? "Sin problema. Una forma correcta: "+endP(q.answer) : ok ? pick(YES)+" "+endP(why) : pick(NO)+" Mejor así: "+endP(better)+" "+(r && r.diff ? r.diff+" " : "")+endP(why)));
     if(skipped) react("cheer","Sin problema, para eso estamos."); else cheerUp(ok);
     done(ok); scrollDown();
   }
@@ -1594,7 +1603,7 @@ function writeQ(q, code, done){
     if(acc){ finish(true, {why:"Bien. Ojo con las tildes: "+endP(q.answer)+" "+endP(q.why)}, false); return; }
     const near=okList.find(a=>a.length>=8 && editDist(bare(a), bMine)<=(a.length>=22?2:1));
     if(near){ finish(true, {why:"Por poco: revisa la ortografía. "+endP(q.answer)+" "+endP(q.why)}, false); return; }
-    if(NOAI || (COURSE() && !sample)){ finish(false, {better:q.answer, why:q.why}, false); return; }
+    if(NOAI || (COURSE() && !sample)){ const best=[q.answer].concat(Array.isArray(q.alts)?q.alts:[]).filter(Boolean).sort((a,b)=>editDist(normAns(a),mine)-editDist(normAns(b),mine))[0]||q.answer; finish(false, {better:best, why:q.why, diff:diffNote(text, best)}, false); return; }
     const my=epoch; go.disabled=skip.disabled=ta.disabled=true; go.textContent="Kamo está revisando…"; msg.textContent="";
     try{
       await sampleReady; if(!sample) throw {code:"not_granted"};
@@ -1625,7 +1634,8 @@ function orderQ(q, done){
     locked=true;
     const ok = chosen.map(x=>x.w).join(" ")===words.join(" ");
     line.classList.add(ok?"ok":"bad");
-    box.append(h("p", ok?"fb good":"fb miss", pick(ok?YES:NO)+(ok?" ":" La frase correcta es: "+endP(orderText(q))+" ")+endP(q.why)+(q.listen?" Significa: «"+q.prompt+"»":"")));
+    let where=""; if(!ok){ const k=chosen.findIndex((x,i)=>x.w!==words[i]); if(k>=0) where=" Armaste «"+chosen.map(x=>x.w).join(" ")+"»: desde la palabra "+(k+1)+" va «"+words[k]+"», no «"+chosen[k].w+"»."; }
+    box.append(h("p", ok?"fb good":"fb miss", pick(ok?YES:NO)+(ok?" ":" La frase correcta es: "+endP(orderText(q))+where+" ")+endP(q.why)+(q.listen?" Significa: «"+q.prompt+"»":"")));
     check.remove(); pool.remove(); cheerUp(ok); done(ok); scrollDown();
   });
   function draw(){
@@ -1902,6 +1912,97 @@ async function paymentReturn(){
   }catch(e){ react("cheer","Sin conexión para confirmar el pago. Abre Kamo de nuevo con internet.",5200); }
 }
 
+
+/* ---------- salir de una lección, felicitar, hablar y repaso de regreso ---------- */
+let LES=null; // lección en curso: {ph, name}
+function leaveLesson(go){
+  if(!(act==="lesson" && LES)){ go(); return; }
+  const o=h("div","sheet"), c=h("div","sheet-in"); o.setAttribute("role","dialog"); o.setAttribute("aria-modal","true");
+  const close=fn=>{ o.classList.add("out"); setTimeout(()=>{ o.remove(); if(fn) fn(); },180); };
+  const saved = LES.ph!=="learn";
+  c.append(h("h2",null,"¿Salir de la lección?"),
+    h("p",null, saved ? "Tu avance queda guardado: al volver sigues en «"+LES.name+"». Las preguntas de esa parte empiezan de nuevo." : "Todavía estás en la explicación. Al volver, empiezas desde aquí."),
+    btn("primary big-btn","Seguir en la lección",()=>close()), btn("btn","Salir",()=>close(()=>{ try{ speechSynthesis.cancel(); }catch(e){} LES=null; go(); })));
+  o.append(c); document.body.append(o);
+}
+const CHEERS=["Cada lección que terminas es un paso real hacia hablar con confianza.","La constancia le gana al talento: hoy lo demostraste.","Tu cerebro acaba de guardar palabras nuevas. Mañana las vas a recordar mejor.","Así se aprende un idioma: un poco cada día, sin rendirse.","Kamo está orgulloso de ti. ¡Sigue así!","Lo que hoy te costó, mañana te va a salir solo."];
+function celebrate(x){
+  setTimeout(()=>{
+    if(document.querySelector(".celebra")) return;
+    const r=L(), o=h("div","sheet celebra"), c=h("div","sheet-in free-in"); o.setAttribute("role","dialog"); o.setAttribute("aria-modal","true"); o.setAttribute("aria-label","Felicitaciones");
+    const close=()=>{ o.classList.add("out"); setTimeout(()=>o.remove(),180); };
+    o.onclick=e=>{ if(e.target===o) close(); };
+    const n=P.day===today() ? (P.streak|0) : 0, perfect=x.good===x.total;
+    const chips=h("div","cel-chips");
+    for(const [b,t] of [[x.good+"/"+x.total, perfect?"¡perfecto!":"aciertos"],[String(n||1), (n||1)===1?"día de racha":"días de racha"],["+20","puntos"]]){ const d=h("div","stat"); d.append(h("b",null,b), h("span",null,t)); chips.append(d); }
+    c.append(kamoEl("mid loop","party"), h("span","eyebrow","¡Lección completa!"), h("h2",null,"¡Felicitaciones"+(P.name?", "+P.name:"")+"!"),
+      h("p",null, x.levelDone ? "Terminaste todas las lecciones del nivel. Ya puedes presentar la prueba para subir." : pick(CHEERS)), chips, h("p","hint",x.line||""),
+      btn("primary big-btn","¡Gracias, Kamo!",close));
+    o.append(c); document.body.append(o); try{ sfx.fanfare(); }catch(e){} confetti();
+  }, 3100);
+}
+// Hablar: Kamo escucha la frase con el reconocimiento de voz del celular y la compara
+const SRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+function speakScore(said, target){ const tw=normAns(target).split(" ").filter(Boolean), sw=new Set(normAns(said).split(" ").filter(Boolean)); const miss=tw.filter(w=>!sw.has(w)); return {pct: tw.length ? (tw.length-miss.length)/tw.length : 0, miss}; }
+function speakQ(q, done){
+  const box=h("div","q"); box.append(h("p","qp","Dilo en voz alta"), h("p","say-target",q.text), h("p","hint","Significa: «"+q.prompt+"»"));
+  if(canSpeak && hasVoice(T().voice)) box.append(sayRow(q.text));
+  const msg=h("p","fb",""), row=h("div","row"); let tries=0, over=false;
+  const finish=(ok,text,quiet)=>{ if(over) return; over=true; row.remove(); msg.remove(); box.append(h("p", ok?"fb good":"fb miss", text)); if(!quiet) cheerUp(ok); done(ok); scrollDown(); };
+  if(SRec){
+    const mic=btn("primary big-btn","🎤 Hablar",()=>{
+      try{ speechSynthesis.cancel(); }catch(e){}
+      let rec; try{ rec=new SRec(); }catch(e){ msg.className="fb miss"; msg.textContent="No se pudo usar el micrófono."; return; }
+      rec.lang=T().voice; rec.interimResults=false; rec.maxAlternatives=3;
+      mic.disabled=true; mic.textContent="Te escucho…"; msg.textContent="";
+      rec.onresult=e=>{
+        const alts=Array.from(e.results[0]||[]).map(a=>a.transcript); let best=null;
+        for(const a of alts){ const sc=speakScore(a,q.text); if(!best || sc.pct>best.sc.pct) best={a, sc}; }
+        if(!best) return; tries++;
+        if(best.sc.pct>=0.8) finish(true, pick(YES)+" Kamo entendió: «"+best.a+"». ¡Buena pronunciación!");
+        else if(tries>=3) finish(false, "Kamo entendió: «"+best.a+"». Sigue practicando esta frase: escúchala y repítela varias veces. Cuesta más en: "+best.sc.miss.join(", ")+".");
+        else { msg.className="fb miss"; msg.textContent="Kamo entendió: «"+best.a+"». "+(best.sc.miss.length?"No se entendió bien: «"+best.sc.miss.join(", ")+"». ":"")+"Escucha el modelo e inténtalo otra vez ("+(3-tries)+(3-tries===1?" intento más).":" intentos más)."); }
+      };
+      rec.onerror=e=>{ msg.className="fb miss"; msg.textContent = /not-allowed|service-not-allowed/.test(e.error) ? "Kamo necesita permiso para usar el micrófono. Actívalo en el navegador." : e.error==="network" ? "Para escucharte, este celular necesita internet. Puedes saltar este ejercicio." : e.error==="no-speech" ? "No te escuché. Habla un poco más cerca del celular." : "No se pudo escuchar. Intenta otra vez."; };
+      rec.onend=()=>{ if(!over){ mic.disabled=false; mic.textContent="🎤 Hablar"; } };
+      try{ rec.start(); }catch(e){ mic.disabled=false; mic.textContent="🎤 Hablar"; }
+    });
+    row.append(mic);
+  }else{
+    box.append(h("p","hint","Este navegador no deja que Kamo te escuche. Escucha el modelo, repítelo en voz alta y califícate con honestidad."));
+    row.append(btn("primary","Lo dije bien",()=>finish(true,"¡Bien! Repetir en voz alta fija la pronunciación.")), btn("btn","Me costó",()=>finish(false,"Escúchala otra vez y repítela varias veces.")));
+  }
+  row.append(btn("btn","Ahora no puedo hablar",()=>finish(true,"Lo dejamos para después. Practica esta frase cuando puedas: "+q.text,true)));
+  box.append(row, msg); return box;
+}
+// Diferencias palabra por palabra entre lo que escribiste y la respuesta correcta
+function diffNote(userText, ref){
+  const a=normAns(userText).split(" ").filter(Boolean), b=normAns(ref).split(" ").filter(Boolean), n=a.length, m=b.length;
+  const T2=Array.from({length:n+1},()=>new Array(m+1).fill(0));
+  for(let i=n-1;i>=0;i--) for(let j=m-1;j>=0;j--) T2[i][j] = a[i]===b[j] ? T2[i+1][j+1]+1 : Math.max(T2[i+1][j], T2[i][j+1]);
+  const extra=[], miss=[]; let i=0, j=0;
+  while(i<n && j<m){ if(a[i]===b[j]){ i++; j++; } else if(T2[i+1][j]>=T2[i][j+1]) extra.push(a[i++]); else miss.push(b[j++]); }
+  while(i<n) extra.push(a[i++]); while(j<m) miss.push(b[j++]);
+  if(!extra.length && !miss.length) return "";
+  if(extra.length && miss.length && extra.length===miss.length && extra.length<=2) return "Cambia «"+extra.join(" ")+"» por «"+miss.join(" ")+"».";
+  const p=[]; if(miss.length) p.push("Te faltó: «"+miss.join(" ")+"»."); if(extra.length) p.push((miss.length?"Y sobra":"Sobra")+": «"+extra.join(" ")+"».");
+  return p.join(" ");
+}
+// Repaso de regreso: si pasaron varios días sin practicar, primero un repaso corto de lo ya visto
+const AWAY_AT_START = (()=>{ try{ return daysAway(); }catch(e){ return 0; } })();
+function backItems(){ const CO=COURSE(); if(!CO) return []; const pool=[]; for(const i of learnedLessons().slice(-6)){ const l=lessonAt(CO,i); if(l) pool.push(...l.practice.filter(validItem)); } return shuffle(pool).slice(0,8); }
+const needsComeback = () => NOAI && AWAY_AT_START>=3 && P.back!==today() && backItems().length>=4;
+function startComeback(then){
+  const items=backItems(); if(items.length<4){ then(); return; }
+  act="lesson"; clearStage(); composer(false); touched=true; $("home").hidden=true; LES=null;
+  const st=$("stage"), c=h("div","card"), holder=h("div"); holder.style.cssText="display:flex;flex-direction:column;gap:12px";
+  c.append(h("span","step","Repaso de regreso"), h("h2",null,"Volvamos a calentar"), h("p","hint","Estuviste "+AWAY_AT_START+" días sin practicar. Kamo te preparó un repaso corto de lo que ya viste antes de seguir."), holder); st.append(c);
+  let i=0, good=0;
+  const show=()=>{ holder.textContent=""; holder.append(h("p","step","Ejercicio "+(i+1)+" de "+items.length)); holder.append(itemQ(items[i], ok=>{ if(ok) good++; holder.append(btn("primary", i<items.length-1?"Siguiente":"Terminar el repaso", ()=>{ i++; if(i<items.length) show(); else end(); })); scrollDown(); })); st.scrollTop=0; };
+  const end=()=>{ P.back=today(); save(); holder.textContent=""; holder.append(finale("party","¡Listo el repaso!", good+" de "+items.length+" correctas. Ya estás en forma para seguir.")); holder.append(btn("primary big-btn","Seguir con mi lección",then)); addXp(good); syncUI(); };
+  show();
+}
+
 /* ---------- módulos especiales (por ejemplo, Inglés para el aula) ---------- */
 const MODS = () => ((COURSE()||{}).modules)||[];
 function moduleView(id){
@@ -2052,7 +2153,10 @@ function vocabItem(v, others, kind){
   const w=String(v.w), m=String(v.m);
   if(normAns(w)===normAns(m)) return null; // palabra idéntica en los dos idiomas: no hay nada que preguntar
   if(kind==="listen"){ const seen=new Set([m.toLowerCase()]), opts=[m]; for(const o of shuffle(others)){ const t=String(o.m); if(seen.has(t.toLowerCase())) continue; seen.add(t.toLowerCase()); opts.push(t); if(opts.length===4) break; } if(opts.length<3) return null; return {type:"choice", prompt:"Escucha y elige qué significa", say:w.split("/")[0].replace(/\(.*?\)/g,"").trim(), options:opts, correct:opts[0], why:w+" = "+m+".", voc:v}; }
-  if(kind==="write" && simpleVocab(v)){ const f=vocabForms(w); return {type:"write", source:m, ask:"Escribe en "+T().es.toLowerCase()+": «"+m.replace(/\s*\(.*?\)/g,"")+"»", answer:f[0], alts:f.slice(1), why:v.ex?"Ejemplo: "+v.ex:"", voc:v}; }
+  if(kind==="write" && simpleVocab(v)){
+    const ws=w.split("/").map(x=>x.trim()).filter(Boolean), ms=m.split("/").map(x=>x.trim()).filter(Boolean);
+    if(ws.length>1 && ws.length===ms.length){ const k=Math.floor(Math.random()*ws.length), f=vocabForms(ws[k]); return {type:"write", source:ms[k], ask:"Escribe en "+T().es.toLowerCase()+" una sola palabra: «"+ms[k].replace(/\s*\(.*?\)/g,"")+"»", answer:f[0], alts:f.slice(1), why:ws.map((x,i)=>x+" = "+ms[i]).join("; ")+(v.ex?". Ejemplo: "+v.ex:""), voc:v}; }
+    const f=vocabForms(w); return {type:"write", source:m, ask:"Escribe en "+T().es.toLowerCase()+": «"+m.replace(/\s*\(.*?\)/g,"")+"»", answer:f[0], alts:f.slice(1), why:v.ex?"Ejemplo: "+v.ex:"", voc:v}; }
   const toTarget = kind!=="meaning", key=toTarget?"w":"m", seen=new Set([String(v[key]).toLowerCase()]), opts=[String(v[key])];
   for(const o of shuffle(others)){ const t=String(o[key]); if(seen.has(t.toLowerCase())) continue; seen.add(t.toLowerCase()); opts.push(t); if(opts.length===4) break; }
   if(opts.length<3) return null;
@@ -2216,9 +2320,9 @@ async function sendChat(text){
 }
 
 /* ---------- Lección: explicar, practicar, comprobar ---------- */
-function goLesson(){ P.cfg.skill="lesson"; syncUI(); save(); start("lesson", true); }
+function goLesson(){ P.cfg.skill="lesson"; syncUI(); save(); if(needsComeback() && !locked()) startComeback(()=>start("lesson", true)); else start("lesson", true); }
 const validItem = q => q && (q.type==="order" ? validOrder(q) : q.type==="write" ? validWrite(q) : validQ(q));
-const itemQ = (q, done) => q.type==="order" ? orderQ(q, done) : q.type==="write" ? writeQ(q, LV().code, done) : optionQ(q, done);
+const itemQ = (q, done) => q.type==="speak" ? speakQ(q, done) : q.type==="order" ? orderQ(q, done) : q.type==="write" ? writeQ(q, LV().code, done) : optionQ(q, done);
 const dayPlus = k => today(-k);
 function lessonPrompt(){
   const t=T().name, sn=S().name, [title, focus]=LESSON();
@@ -2275,8 +2379,14 @@ async function startLesson(go){
 }
 function runLesson(les, meta, opts){
   const st=$("stage"), r=L(), c=h("div","card");
+  const key = opts ? "m:"+opts.id+":"+opts.idx : "l:"+(r.level*12+Math.min(11,r.done|0));
+  r.tries=r.tries||{}; const tries=()=>r.tries[key]|0;
+  const PHN={words:"Palabras", practice:"Practica", check:"Comprueba"};
+  const keep = ph => { LES={ph, name:PHN[ph]||"Aprende"}; if(PHN[ph]){ r.res={key, ph, d:today()}; save(); } };
   const prevLes = d => opts ? (opts.lessons[opts.idx-d]||null) : lessonAt(COURSE()||{lessons:[]}, r.level*12+Math.min(11,r.done|0)-d);
   const withListen = items => { if(!listenOK()) return items; let one=false; return items.map(q=>{ if(!one && q.type==="order"){ one=true; return Object.assign({}, q, {listen:true}); } return q; }); };
+  // Una frase para decir en voz alta: la de un ejercicio de ordenar que no sea de escucha
+  const withSpeak = items => { const src=items.filter(q=>q.type==="order" && !q.listen).pop() || null; if(!src) return items; const sp={type:"speak", text:orderText(src), prompt:src.prompt, why:src.why}; const out=items.slice(); out.splice(Math.min(out.length, 4), 0, sp); return out; };
   const due=opts ? [] : r.rev.filter(x=>x && x.q && validItem(x.q) && x.due<=today()).slice(0,3);
   const names=(due.length?["Repaso"]:[]).concat(["Aprende","Palabras","Practica","Comprueba"]);
   let run=0; // respuestas seguidas sin error en esta lección
@@ -2318,7 +2428,8 @@ function runLesson(les, meta, opts){
     show();
   }
   function learn(){
-    mark(base); holder.textContent=""; sfx.begin();
+    mark(base); holder.textContent=""; sfx.begin(); keep("learn");
+    if(tries()>=3) holder.append(h("p","note","Llevas "+tries()+" intentos en la comprobación. Repasa con calma la explicación y las palabras antes de intentarlo otra vez."));
     if(les.goal) holder.append(h("p","lead",les.goal));
     holder.append(explainEl());
     if(les.vocab.length){
@@ -2329,10 +2440,10 @@ function runLesson(les, meta, opts){
     }
     const tools=h("div","row"); if(canSpeak){ const pb=btn("btn","▶ Escuchar la lección",()=>playLesson(les,pb)); tools.append(pb); } tools.append(btn("btn","Imprimir ficha",()=>printSheet(les, meta))); holder.append(tools);
     holder.append(btn("primary big-btn","Entendido, a practicar",words));
-    holder.append(btn("btn","Ya me sé este tema: ir directo a la comprobación",check));
+    if(tries()<3) holder.append(btn("btn","Ya me sé este tema: ir directo a la comprobación",check));
   }
   function words(){
-    mark(base+1); sfx.step();
+    mark(base+1); sfx.step(); keep("words");
     const pool=les.vocab.slice(); for(let d=1; d<=2 && pool.length<8; d++){ const p=prevLes(d); if(p) pool.push(...p.vocab); }
     const items=vocabRound(les.vocab, pool, Math.min(7, les.vocab.length), listenOK());
     if(items.length<3){ practice(); return; }
@@ -2343,8 +2454,8 @@ function runLesson(les, meta, opts){
     }, true);
   }
   function practice(){
-    mark(base+2); sfx.step();
-    const prac=withListen(les.practice);
+    mark(base+2); sfx.step(); keep("practice");
+    const prac=withSpeak(withListen(les.practice));
     runItems(prac, true, (good, missed)=>{
       holder.textContent="";
       holder.append(h("p",null,"Acertaste "+good+" de "+les.practice.length+" en la práctica. Ahora viene la comprobación: frases nuevas y sin ayuda."), btn("primary big-btn","Hacer la comprobación",check));
@@ -2353,7 +2464,7 @@ function runLesson(les, meta, opts){
     }, true);
   }
   function check(){
-    mark(base+3); sfx.step();
+    mark(base+3); sfx.step(); keep("check");
     runItems(les.check, false, (good, missed)=>{
       const need=Math.ceil(les.check.length*0.8), pass=good>=need; holder.textContent="";
       for(const q of missed) if(q.type!=="choice") r.rev.push({q, due:dayPlus(1), n:0});
@@ -2363,7 +2474,8 @@ function runLesson(les, meta, opts){
         Array.from(steps.children).forEach(e=>e.className="done");
         holder.append(finale("party","¡Lección completa!", good+" de "+les.check.length+" en la comprobación · +20 puntos"));
         const row=h("div","row"); if(opts.idx<opts.lessons.length-1) row.append(btn("primary","Siguiente lección",()=>openModLesson(opts.id, opts.idx+1))); row.append(btn("btn","Volver al módulo",()=>moduleView(opts.id))); holder.append(row);
-        addXp(20); save(); syncUI(); react("party","¡Lección completa!",3600); lick(); st.scrollTop=0; return;
+        delete r.tries[key]; if(r.res && r.res.key===key) delete r.res; LES=null;
+        addXp(20); save(); syncUI(); react("party","¡Lección completa!",3600); lick(); celebrate({good, total:les.check.length, line:"Lección "+(opts.idx+1)+" de "+opts.lessons.length+" de «"+(MODS().find(x=>x.id===opts.id)||{}).title+"»"}); st.scrollTop=0; return;
       }
       if(pass){
         const wr=les.check.filter(q=>q.type==="write" && !missed.includes(q)); if(wr.length) r.rev.push({q:pick(wr), due:dayPlus(3), n:1});
@@ -2376,13 +2488,15 @@ function runLesson(les, meta, opts){
         const row=h("div","row");
         row.append(r.xp>=100 ? btn("primary","Presentar la prueba",()=>startTest(topTopics())) : btn("primary","Siguiente lección",()=>start("lesson",true)), btn("btn","Volver al curso",()=>showHome("course"))); if(!NOAI) row.append(btn("btn","Conversar sobre este tema",()=>{ P.cfg.skill="chat"; syncUI(); save(); start("chat",true); }));
         holder.append(row);
-        addXp(20); syncUI(); react("party","¡Lección completa!",3600); lick();
+        delete r.tries[key]; if(r.res && r.res.key===key) delete r.res; LES=null;
+        addXp(20); syncUI(); react("party","¡Lección completa!",3600); lick(); celebrate({good, total:les.check.length, line:"Lección "+(r.done|0)+" de 12 de "+LV().code, levelDone:r.xp>=100});
       }else{
         if(r.rev.length>30) r.rev=r.rev.slice(-30);
-        save();
+        r.tries[key]=tries()+1; save();
         holder.append(finale("cheer","Todavía no, pero casi", "Lograste "+good+" de "+les.check.length+". Necesitas "+need+" para avanzar."));
+        if(tries()>=3) holder.append(h("p","note","Llevas "+tries()+" intentos. Te recomiendo volver a ver la lección completa (explicación, palabras y práctica) antes de avanzar."));
         if(missed.length){ const e=h("div","rule"); e.append(h("h3",null,"Lo que conviene repasar")); for(const q of missed) e.append(fixCard({better: q.type==="order" ? orderText(q) : q.type==="write" ? q.answer : q.correct, why:q.why, original:""})); holder.append(e); }
-        const row=h("div","row"); row.append(btn("primary","Volver a la explicación",learn), btn("btn","Repetir la comprobación",check)); holder.append(row);
+        const row=h("div","row"); if(tries()>=3) row.append(btn("primary","Ver la lección completa",learn)); else row.append(btn("primary","Volver a la explicación",learn), btn("btn","Repetir la comprobación",check)); holder.append(row);
         react("cheer","Vamos de nuevo, con calma.",3200);
       }
       st.scrollTop=0;
@@ -2399,14 +2513,20 @@ function runLesson(les, meta, opts){
         if(ok){ it.n=(it.n|0)+1; if(it.n>4) r.rev=r.rev.filter(x=>x!==it); else it.due=dayPlus([1,3,7,16,35][it.n]); }
         else { it.n=0; it.due=dayPlus(1); }
         save();
-        holder.append(btn("primary", k<due.length-1?"Siguiente":"Ir a la lección", ()=>{ k++; if(k<due.length) show(); else learn(); }));
+        holder.append(btn("primary", k<due.length-1?"Siguiente":"Ir a la lección", ()=>{ k++; if(k<due.length) show(); else begin(); }));
         scrollDown();
       }));
       st.scrollTop=0;
     };
     show();
   }
-  if(due.length) warm(); else learn();
+  function begin(){
+    const rs=r.res; if(!(rs && rs.key===key && PHN[rs.ph])){ learn(); return; }
+    mark(base); holder.textContent=""; LES={ph:"learn", name:"Aprende"};
+    holder.append(finale("hi","¡Volviste!", "Ibas en «"+PHN[rs.ph]+"» de esta lección. Las preguntas de esa parte empiezan de nuevo."));
+    holder.append(btn("primary big-btn","Seguir en «"+PHN[rs.ph]+"»",()=>({words, practice, check})[rs.ph]()), btn("btn","Empezar desde la explicación",learn));
+  }
+  if(due.length) warm(); else begin();
 }
 
 /* ---------- Leer: short reading with questions ---------- */
@@ -2726,7 +2846,7 @@ $("replaceBtn").addEventListener("click", ()=>{ $("setup").open=false; startPlac
 $("voice").addEventListener("change", e=>{ P.cfg.voice=e.target.checked; save(); });
 for(const b of document.querySelectorAll(".tab")) b.addEventListener("click", ()=>{ if(!L().placed) return; P.cfg.skill=b.dataset.skill; mixIdx=0; syncUI(); save(); start(current(),true); });
 $("nextBtn").addEventListener("click", ()=>{ if(!L().placed) return; if(act==="chat" && chat.n>0 && !chat.done) endChat(); else next(); });
-$("homeBtn").addEventListener("click", ()=>showHome("course"));
+$("homeBtn").addEventListener("click", ()=>leaveLesson(()=>showHome("course")));
 $("mic").addEventListener("click", toggleMic);
 $("testBtn").addEventListener("click", ()=>startTest(topTopics()));
 $("reviewBtn").addEventListener("click", ()=>startReview(topTopics()));

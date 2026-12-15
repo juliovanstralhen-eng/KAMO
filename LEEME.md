@@ -65,3 +65,14 @@ Esta carpeta es la app completa. No necesita servidor, clave ni pagos: los curso
 - **Fichas imprimibles**: cada lección se imprime o se guarda en PDF, con las respuestas en una página aparte.
 - **Escucha**: ejercicios «Escucha y elige» y «Escucha y arma la frase» con la voz del celular, y modo manos libres para escuchar la lección completa.
 - **Accesibilidad**: opción de letra grande, recordatorio diario en el calendario y resumen corto de la política de privacidad.
+
+## Novedades de la versión 37
+
+- «Escuchar la lección» lee todo: objetivo, explicación, fórmula, ejemplos, «Ojo con esto» y palabras.
+- Cuando una respuesta queda mal, Kamo explica qué falló: qué faltó, qué sobra, qué palabra cambiar o desde dónde cambia el orden.
+- El vocabulario con pares (por ejemplo «my / your») se pregunta una palabra a la vez.
+- Ejercicio de hablar («Dilo en voz alta»): Kamo escucha con el micrófono y dice qué palabras no se entendieron.
+- Al salir de una lección se guarda la parte en que ibas, y al volver puedes seguir desde ahí.
+- Felicitación con resumen al terminar cada lección.
+- Después de 3 o más días sin practicar, Kamo prepara un repaso corto antes de la siguiente lección.
+- Si la comprobación no se aprueba en 3 intentos, Kamo pide ver la lección completa antes de avanzar.
